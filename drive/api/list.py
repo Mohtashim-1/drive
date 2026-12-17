@@ -4,7 +4,7 @@ import frappe
 from pypika import Criterion, CustomFunction, Order
 from pypika import functions as fn
 
-from drive.utils import MIME_LIST_MAP, default_team, get_file_type, get_home_folder
+from drive.utils import MIME_LIST_MAP, allows_download, default_team, get_file_type, get_home_folder
 from drive.utils.api import get_default_access
 
 from .permissions import ENTITY_FIELDS, get_user_access
@@ -202,6 +202,7 @@ def files(
         else:
             r["share_count"] = default
         r |= get_user_access(r["name"])
+        r["allow_download"] = 1 if allows_download(r["name"], r.get("allow_download")) else 0
     return res
 
 

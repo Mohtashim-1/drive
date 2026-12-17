@@ -3,11 +3,18 @@ import io
 
 import frappe
 import markdown
-from frappe.utils import getdate
+from frappe.utils import cint, getdate
 from markdown.extensions.wikilinks import WikiLinkExtension
 from pypika import Field
 
-from drive.utils import generate_upward_path, get_default_team, get_file_type, get_valid_breadcrumbs
+from drive.utils import (
+    allows_download,
+    generate_upward_path,
+    get_default_team,
+    get_descendants_of,
+    get_file_type,
+    get_valid_breadcrumbs,
+)
 from drive.utils.files import FileManager
 from drive.utils.users import mark_as_viewed
 
@@ -122,23 +129,39 @@ def get_access_level(team, user=None):
     return drive_team[user].access_level
 
 
+def is_site_admin_user(user: str = None):
+    user = user or frappe.session.user
+    if user == "Administrator":
+        return True
+    return "Drive Admin" in frappe.get_roles(user)
+
+
 @frappe.whitelist()
 def get_teams(user: str = None, details: bool = False, exclude_personal: bool = True):
     """
     Returns all the teams that the current user is part of.
+    Site admins can request every team, including personal drives, for management.
     """
     if not user:
         user = frappe.session.user
 
-    teams = frappe.get_all(
-        "Drive Team Member",
-        pluck="parent",
-        filters=[["parenttype", "=", "Drive Team"], ["user", "=", user]],
-    )
+    details = cint(details)
+    exclude_personal = cint(exclude_personal)
+    site_admin = user == frappe.session.user and is_site_admin_user(user)
+
+    if site_admin and details and not exclude_personal:
+        teams = frappe.get_all("Drive Team", pluck="name")
+    else:
+        teams = frappe.get_all(
+            "Drive Team Member",
+            pluck="parent",
+            filters=[["parenttype", "=", "Drive Team"], ["user", "=", user]],
+        )
     if details:
         teams_info = {team: frappe.get_doc("Drive Team", team) for team in teams}
         if exclude_personal:
             return {t: team for t, team in teams_info.items() if not team.personal}
+        return teams_info
     return teams
 
 
@@ -169,6 +192,7 @@ def get_entity_with_permissions(entity_name: str):
         frappe.throw("We couldn't find what you're looking for.", frappe.PageDoesNotExistError)
 
     entity["in_home"] = entity.team == get_default_team()
+    entity["allow_download"] = 1 if allows_download(entity.name, entity.allow_download) else 0
     user_access = get_user_access(entity)
     if user_access.get("read") == 0:
         frappe.local.response.errors = [
@@ -297,7 +321,12 @@ def user_has_permission_doc(doc, ptype, user=None):
 def toggle_allow_download(entity: str, val: bool):
     if not user_has_permission(entity, "share"):
         frappe.throw("You don't have permission for this action.", frappe.PermissionError)
+    val = cint(val)
     frappe.db.set_value("Drive File", entity, "allow_download", val)
+    descendants = get_descendants_of(entity)
+    if descendants:
+        DriveFile = frappe.qb.DocType("Drive File")
+        frappe.qb.update(DriveFile).set(DriveFile.allow_download, val).where(DriveFile.name.isin(descendants)).run()
 
 
 def requires(perm):

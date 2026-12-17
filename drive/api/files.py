@@ -16,6 +16,7 @@ from werkzeug.wsgi import wrap_file
 
 from drive.api.storage import storage_bar_data
 from drive.utils import (
+    allows_download,
     create_drive_file,
     default_team,
     get_file_type,
@@ -398,6 +399,7 @@ def create_link(team: str, title: str, link: str, parent: str | None = None):
             "mime_type": "link/unknown",
             "_modified": frappe.utils.now_datetime(),
             "parent_entity": parent,
+            "allow_download": 1 if allows_download(parent) else 0,
         }
     )
     drive_file.insert()
@@ -445,6 +447,8 @@ def get_file_content(
         raise frappe.PermissionError("You do not have permission to view this file")
 
     trigger_download = int(trigger_download)
+    if trigger_download and not transfer and not allows_download(entity_name):
+        raise frappe.PermissionError("Downloads are disabled for this file")
     if transfer:
         transfer = frappe.get_doc("Drive Transfer", entity_name)
         drive_file = frappe._dict(**transfer.as_dict(), team=get_default_team())

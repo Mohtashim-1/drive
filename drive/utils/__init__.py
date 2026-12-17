@@ -109,6 +109,52 @@ def get_home_folder(team):
     return ls[0]
 
 
+def get_descendants_of(entity_name):
+    """
+    Return all child nodes of an entity.
+    """
+    result = frappe.db.sql(
+        """
+        WITH RECURSIVE generated_tree as (
+        SELECT
+            `tabDrive File`.name
+        FROM `tabDrive File`
+        WHERE `tabDrive File`.parent_entity = %(entity_name)s
+
+        UNION ALL
+
+        SELECT
+            t.name
+        FROM generated_tree as gt
+        JOIN `tabDrive File` as t ON t.parent_entity = gt.name)
+        SELECT name FROM generated_tree;
+    """,
+        values={"entity_name": entity_name},
+        as_dict=0,
+    )
+    return [item for sublist in result for item in sublist]
+
+
+def allows_download(entity_name, own_flag=None):
+    """
+    Downloads are allowed only when this entity and every ancestor folder allow them.
+    A missing flag is treated as allowed, matching the Drive File default.
+    """
+    if own_flag is None:
+        own_flag = frappe.db.get_value("Drive File", entity_name, "allow_download")
+    if own_flag is not None and not int(own_flag):
+        return False
+    ancestors = get_ancestors_of(entity_name)
+    if not ancestors:
+        return True
+    disabled = frappe.db.get_all(
+        "Drive File",
+        filters={"name": ["in", ancestors], "allow_download": 0},
+        limit=1,
+    )
+    return not disabled
+
+
 def get_ancestors_of(entity_name):
     """
     Return all parent nodes till the root node
@@ -280,7 +326,14 @@ def if_folder_exists(team, folder_name, parent):
     if existing_folder:
         return existing_folder.name
     else:
-        d = frappe.get_doc({"doctype": "Drive File", **values, "_modified": frappe.utils.now_datetime()})
+        d = frappe.get_doc(
+            {
+                "doctype": "Drive File",
+                **values,
+                "_modified": frappe.utils.now_datetime(),
+                "allow_download": 1 if allows_download(parent) else 0,
+            }
+        )
         d.insert()
         return d.name
 
@@ -308,6 +361,7 @@ def create_drive_file(
             "doc": document,
             "is_group": is_group,
             "_modified": (datetime.fromtimestamp(last_modified) if last_modified else frappe.utils.now()),
+            "allow_download": 1 if (not parent or allows_download(parent)) else 0,
         }
     )
     drive_file.flags.file_created = True
@@ -380,14 +434,25 @@ def get_teams(user=None, details=None, exclude_personal=True):
     """
     Returns all the teams that the current user is part of.
     """
+    from frappe.utils import cint
+
     if not user:
         user = frappe.session.user
 
-    teams = frappe.get_all(
-        "Drive Team Member",
-        pluck="parent",
-        filters=[["parenttype", "=", "Drive Team"], ["user", "=", user]],
+    details = cint(details)
+    exclude_personal = cint(exclude_personal)
+    site_admin = user == frappe.session.user and (
+        user == "Administrator" or "Drive Admin" in frappe.get_roles(user)
     )
+
+    if site_admin and details and not exclude_personal:
+        teams = frappe.get_all("Drive Team", pluck="name")
+    else:
+        teams = frappe.get_all(
+            "Drive Team Member",
+            pluck="parent",
+            filters=[["parenttype", "=", "Drive Team"], ["user", "=", user]],
+        )
     if details:
         teams_info = {team: frappe.get_doc("Drive Team", team) for team in teams}
         if exclude_personal:

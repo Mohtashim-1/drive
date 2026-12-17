@@ -9,6 +9,7 @@
       {{ error }}
     </span>
     <Button
+      v-if="previewEntity.allow_download"
       class="w-full"
       variant="solid"
       @click="download"

@@ -39,6 +39,7 @@
           View anyway
         </Button>
         <Button
+          v-if="previewEntity.allow_download"
           class="w-full"
           variant="solid"
           @click="download"
@@ -75,10 +76,11 @@ const error = ref(null)
 const srcUrl = computed(() =>
   encodeURIComponent(
     new URL(
-      `/api/method/drive.api.files.get_file_content?jwt_token=${jwt_token.value}&entity_name=${props.previewEntity.name}&trigger_download=1`,
+      `/api/method/drive.api.files.get_file_content?jwt_token=${jwt_token.value}&entity_name=${props.previewEntity.name}`,
       window.location.origin
     ).href
   )
 )
-const download = () => (window.location.ref = srcUrl.value)
+const download = () =>
+  (window.location.href = `/api/method/drive.api.files.get_file_content?jwt_token=${jwt_token.value}&entity_name=${props.previewEntity.name}&trigger_download=1`)
 </script>
