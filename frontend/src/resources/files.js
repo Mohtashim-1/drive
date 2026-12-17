@@ -36,6 +36,16 @@ export const getTeams = createResource({
   cache: "teams",
 })
 
+export const getManageTeams = createResource({
+  url: "/api/method/drive.api.permissions.get_teams",
+  params: {
+    details: 1,
+    exclude_personal: 0,
+  },
+  method: "GET",
+  cache: "manage-teams",
+})
+
 export const getPublicTeams = createResource({
   url: "drive.api.permissions.get_public_teams",
   method: "GET",

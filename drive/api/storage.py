@@ -1,6 +1,8 @@
 import frappe
 from pypika import functions as fn
 
+from frappe.utils import cint
+
 from drive.utils import default_team, get_file_type
 from drive.api.permissions import user_has_permission
 
@@ -9,8 +11,11 @@ DriveFile = frappe.qb.DocType("Drive File")
 
 
 @frappe.whitelist()
+@default_team
 def storage_breakdown(team: str, owned_only: bool):
-    limit = frappe.get_value("Drive Team", team, "quota" if owned_only else "storage") * MEGA_BYTE
+    owned_only = cint(owned_only)
+    quota = frappe.get_value("Drive Team", team, "quota" if owned_only else "storage") or 5120
+    limit = quota * MEGA_BYTE
     filters = {
         "team": team,
         "is_group": False,
@@ -63,5 +68,5 @@ def storage_bar_data(team: str | None = None, entity_name: str | None = None):
         .select(fn.Coalesce(fn.Sum(DriveFile.file_size), 0).as_("total_size"))
     )
     result = query.run(as_dict=True)[0]
-    result["limit"] = frappe.get_value("Drive Team", team, "quota") * MEGA_BYTE
+    result["limit"] = (frappe.get_value("Drive Team", team, "quota") or 5120) * MEGA_BYTE
     return result

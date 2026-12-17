@@ -45,6 +45,7 @@
             { key: invite.name, redirect: 0 },
             {
               onSuccess: () => {
+                getManageTeams.fetch()
                 getTeams.fetch()
                 getInvites.fetch()
               },
@@ -64,10 +65,13 @@
     </div>
   </Alert>
   <div
-    v-if="Object.values(getTeams.data).length"
+    v-if="Object.values(getManageTeams.data || {}).length"
     class="flex gap-2 mb-2"
   >
-    <TeamSelector v-model="team" />
+    <TeamSelector
+      v-model="team"
+      manage
+    />
     <Dropdown
       v-if="team"
       :button="{
@@ -95,6 +99,7 @@
           {
             label: 'Leave',
             icon: LucideLogOut,
+            cond: !teamData.personal,
             onClick: () => leaveTeam.submit({ team }),
           },
         ])
@@ -446,6 +451,7 @@
                   selectedIcon = 'building'
                   s3Bucket = ''
                   prefix = ''
+                  getManageTeams.fetch()
                   getTeams.fetch()
                   router.push({ name: 'Team', params: { team: id } })
                 },
@@ -505,6 +511,16 @@
             label="Folder"
           />
         </template>
+        <FormControl
+          v-model="quota"
+          type="number"
+          label="User quota (MB)"
+        />
+        <FormControl
+          v-model="storage"
+          type="number"
+          label="Team storage (MB)"
+        />
       </div>
     </template>
     <template #actions>
@@ -518,12 +534,15 @@
               team,
               team_name: teamName,
               icon: selectedIcon,
+              quota,
+              storage,
             },
             {
               onSuccess: () => {
                 showEditTeam = false
                 teamName = ''
                 selectedIcon = ''
+                getManageTeams.fetch()
                 getTeams.fetch()
               },
             }
@@ -538,7 +557,7 @@
 
 <script setup>
 import { h, computed } from "vue"
-import { getTeams } from "@/resources/files"
+import { getManageTeams, getTeams } from "@/resources/files"
 import icons from "@/utils/icons"
 import {
   getInvites,
@@ -580,6 +599,7 @@ import { LucideRefreshCcw } from "lucide-vue-next"
 
 const route = useRoute()
 const tabIndex = ref(0)
+getManageTeams.fetch()
 getTeams.fetch()
 getDiskSettings.fetch()
 const invites = createResource({
@@ -591,10 +611,18 @@ const isAdmin = createResource({
 })
 
 const team = ref(
-  route.params.team || (getTeams.data ? Object.keys(getTeams.data)[0] : null)
+  route.params.team ||
+    (getManageTeams.data ? Object.keys(getManageTeams.data)[0] : null)
 )
 
-const teamData = computed(() => getTeams.data?.[team.value] || {})
+const teamData = computed(() => getManageTeams.data?.[team.value] || {})
+watch(
+  () => getManageTeams.data,
+  (teams) => {
+    if (!team.value && teams) team.value = Object.keys(teams)[0] || null
+  },
+  { immediate: true }
+)
 watch(
   team,
   (team) => {
@@ -620,12 +648,16 @@ const teamName = ref("")
 const selectedIcon = ref("building")
 const s3Bucket = ref("")
 const prefix = ref("")
+const quota = ref(5120)
+const storage = ref(5120)
 watch(showEditTeam, (val) => {
   if (val) {
     teamName.value = teamData.value.title
     selectedIcon.value = teamData.value.icon
     s3Bucket.value = teamData.value.s3_bucket
     prefix.value = teamData.value.prefix
+    quota.value = teamData.value.quota || 5120
+    storage.value = teamData.value.storage || 5120
   }
 })
 const editTeam = createResource({
@@ -634,10 +666,10 @@ const editTeam = createResource({
 const leaveTeam = createResource({
   url: "drive.api.product.leave_team",
   onSuccess: () => {
-    getTeams.fetch(null, {
+    getManageTeams.fetch(null, {
       onSuccess: () => {
-        team.value = Object.keys(getTeams.data).length
-          ? Object.keys(getTeams.data)[0]
+        team.value = Object.keys(getManageTeams.data || {}).length
+          ? Object.keys(getManageTeams.data)[0]
           : null
         if (team.value)
           router.push({ name: "Team", params: { team: team.value } })

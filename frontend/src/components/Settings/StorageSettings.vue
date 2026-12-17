@@ -170,7 +170,7 @@ watch(
   showFileStorage,
   (val) =>
     storageBreakdown.fetch({
-      team: route.params.team || localStorage.getItem("recentTeam"),
+      team: route.params.team || localStorage.getItem("recentTeam") || "",
       owned_only: val,
     }),
   { immediate: true }

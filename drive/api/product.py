@@ -44,7 +44,13 @@ def create_team(
 
 
 @frappe.whitelist()
-def edit_team(team: str, icon: str = None, team_name: str = None):
+def edit_team(
+    team: str,
+    icon: str = None,
+    team_name: str = None,
+    quota: int = None,
+    storage: int = None,
+):
     team = frappe.get_doc("Drive Team", team)
     if not is_admin(team.name):
         frappe.throw("You are not an admin of this team")
@@ -52,6 +58,10 @@ def edit_team(team: str, icon: str = None, team_name: str = None):
         team.title = team_name
     if icon is not None:
         team.icon = icon
+    if quota is not None:
+        team.quota = max(int(quota), 1)
+    if storage is not None:
+        team.storage = max(int(storage), 1)
     team.save()
     return team.name
 
@@ -393,7 +403,9 @@ def get_translations():
 
 @frappe.whitelist()
 def is_site_admin():
-    return {"is_admin": "Drive Admin" in frappe.get_roles()}
+    return {
+        "is_admin": frappe.session.user == "Administrator" or "Drive Admin" in frappe.get_roles()
+    }
 
 
 @frappe.whitelist(allow_guest=True)

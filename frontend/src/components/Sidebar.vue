@@ -83,6 +83,8 @@ import { move } from "@/resources/files"
 import LucideBook from "~icons/lucide/book"
 import LucideBadgeHelp from "~icons/lucide/badge-help"
 import LucideMoon from "~icons/lucide/moon"
+import LucideSettings from "~icons/lucide/settings"
+import LucideBuilding2 from "~icons/lucide/building-2"
 
 defineEmits(["toggleMobileSidebar", "showSearchPopUp"])
 const store = useStore()
@@ -247,21 +249,35 @@ const sidebarItems = computed(() => {
           icon: LucideTrash,
           isActive: first.name == "Trash",
         },
+        {
+          label: __("Settings"),
+          icon: LucideSettings,
+          onClick: () => (showSettings.value = true),
+        },
       ],
     },
     {
       label: "Teams",
-      cond: getTeams.data && Object.keys(getTeams.data).length > 0,
       collapsible: true,
-      items:
-        getTeams.data &&
-        Object.values(getTeams.data).map((team) => ({
-          label: team.title,
-          to: `/t/${team.name}/`,
-          icon: h(icons[team.icon || "building"]),
-          isActive: team.name === first.name,
-          accessKey: "t",
-        })),
+      items: [
+        {
+          label: __("Manage teams"),
+          icon: LucideBuilding2,
+          onClick: () => {
+            showSettings.value = true
+            suggestedTab.value = 1
+          },
+        },
+        ...((getTeams.data &&
+          Object.values(getTeams.data).map((team) => ({
+            label: team.title,
+            to: `/t/${team.name}/`,
+            icon: h(icons[team.icon || "building"]),
+            isActive: team.name === first.name,
+            accessKey: "t",
+          }))) ||
+          []),
+      ],
     },
     {
       label: "Views",

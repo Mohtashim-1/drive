@@ -8,34 +8,36 @@
   />
 </template>
 <script setup lang="ts">
-import { getTeams } from "@/resources/files"
+import { getManageTeams, getTeams } from "@/resources/files"
 import icons from "@/utils/icons"
 import { computed, watch } from "vue"
 import { Combobox } from "frappe-ui"
 import { dynamicList } from "@/utils/files"
 
-getTeams.fetch()
 const team = defineModel<string>()
 const props = defineProps({
   // UC - redo
   none: { default: false, type: Boolean || String },
   allowBlank: { default: false },
   disabled: { default: false },
+  manage: { default: false, type: Boolean },
 })
+const teamsResource = props.manage ? getManageTeams : getTeams
+teamsResource.fetch()
 watch(
-  () => getTeams.data,
+  () => teamsResource.data,
   (teams) => {
     if (props.allowBlank || team.value) return
     if (props.none) {
       team.value = props.none === true ? "all" : "home"
     } else {
-      team.value = Object.values(teams)[0]?.name
+      team.value = Object.values(teams || {})[0]?.name
     }
   },
   { immediate: true }
 )
 const options = computed<object[]>(() => {
-  const res = Object.values(getTeams.data).map((k) => ({
+  const res = Object.values(teamsResource.data || {}).map((k) => ({
     label: k.title,
     value: k.name,
     icon: icons[k.icon || "building"],
